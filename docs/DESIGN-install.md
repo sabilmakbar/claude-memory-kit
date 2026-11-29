@@ -353,8 +353,33 @@ question the hook path already answers. The cost of the chosen rule is that a st
 volume is not wired by the installer, and the README says how to wire it by hand. Detection of
 a lost guardrail is a separate layer: [DESIGN-health.md](DESIGN-health.md) D5.
 
+## D16. Pushes from the memory repo are pinned to the remote owner's `gh` login
+
+`gh auth git-credential` answers with the one account that is active in `gh`, whatever the
+repo. On a machine with several `gh` accounts that is often a work account, which cannot write
+to a personal memory repo, so an https push fails or authenticates as the wrong person. The
+installer therefore writes two lines into the memory repo's own git config, under
+`credential.https://github.com.helper`: an empty value, which drops every helper inherited
+from outer config, and a helper that prints the owner's name and fetches that owner's token
+with `gh auth token -u <owner>` at push time. The token is never written to disk. The owner is
+read from the remote URL.
+
+The pin is written only when `gh` is logged in as that owner, and never when the repo already
+carries a helper of its own for that host: a user's own setting is not overwritten. Uninstall
+removes the pin, and [DESIGN-health.md](DESIGN-health.md) D5 reports a repo whose pin has gone.
+It applies only to a store inside this `$HOME` (D15).
+
+The cost is the empty line. It makes the pin the only helper, so when the pin is lost the repo
+has none, and the push fails on a missing password rather than falling back to whatever the
+machine's outer config would have offered. A machine that already routes credentials by remote
+owner in its own global git config gets the same result without the pin, and the pin is then
+redundant there. The kit cannot assume that machine, so it keeps the pin.
+
 ## What would reopen this
 
+- **D16, if `gh` gained a per-repository account choice, or if the installer could tell that
+  outer git config already routes by owner.** The pin and its empty line would then be a second
+  layer with a failure mode of its own, and skipping it would be the simpler rule.
 - **D15, if the kit must wire a store that lives outside `$HOME`.** The marker would then have
   to record which `$HOME` wired it, and uninstall would need a receipt of what install set,
   because the path alone stops being proof.
